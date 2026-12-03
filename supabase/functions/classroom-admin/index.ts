@@ -25,7 +25,7 @@ Deno.serve(async request => {
   const isAdmin = profile?.role === 'admin'
   try {
     const body = await request.json()
-    const classroomActions = new Set(['update_classroom', 'delete_classroom', 'list_teachers', 'update_teacher_permissions', 'remove_teacher', 'issue_teacher_code', 'invite_teacher', 'get_student_link', 'rotate_student_link', 'revoke_student_link'])
+    const classroomActions = new Set(['update_classroom', 'delete_classroom', 'list_teachers', 'update_teacher_permissions', 'remove_teacher', 'issue_teacher_code', 'rotate_teacher_code', 'invite_teacher', 'get_student_link', 'rotate_student_link', 'revoke_student_link'])
     if (classroomActions.has(body.action) && !isAdmin) {
       if (!body.classroom_id) return json({ error: 'Choose a classroom.' }, 400)
       const { data: membership } = await admin.from('classroom_members').select('can_manage_content').eq('classroom_id', body.classroom_id).eq('user_id', user.id).maybeSingle()
@@ -75,11 +75,19 @@ Deno.serve(async request => {
       if (error) return json({ error: error.message }, 400)
       return json({ message: 'Teacher removed from this classroom.' })
     }
-    if (body.action === 'issue_teacher_code') {
-      const code = makeToken(9).toUpperCase()
-      const { error } = await admin.from('teacher_invites').insert({ classroom_id: body.classroom_id, code_hash: await cryptoHex(code), can_upload: true, can_manage_content: true, created_by: user.id })
+    if (body.action === 'issue_teacher_code' || body.action === 'rotate_teacher_code') {
+      const classroomId = body.classroom_id
+      if (!classroomId) return json({ error: 'Choose a classroom.' }, 400)
+      const rotate = body.action === 'rotate_teacher_code'
+      if (!rotate) {
+        const { data: existing, error: readError } = await admin.from('classroom_join_codes').select('code_value').eq('classroom_id', classroomId).maybeSingle()
+        if (readError) return json({ error: readError.message }, 400)
+        if (existing?.code_value) return json({ code: existing.code_value, reused: true })
+      }
+      const code = makeToken(12).toUpperCase()
+      const { error } = await admin.from('classroom_join_codes').upsert({ classroom_id: classroomId, code_hash: await cryptoHex(code), code_value: code, created_by: user.id, created_at: new Date().toISOString() }, { onConflict: 'classroom_id' })
       if (error) return json({ error: error.message }, 400)
-      return json({ code })
+      return json({ code, reused: false })
     }
     if (body.action === 'invite_teacher') {
       const { email, username, display_name, classroom_id, can_upload = true, can_manage_content = true } = body

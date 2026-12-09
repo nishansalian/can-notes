@@ -355,3 +355,29 @@ body{background:var(--cn-bg);color:var(--cn-ink);}
     font-size: 13px;
   }
 }
+
+/* Universal Student Search Bar */
+.student-search-wrap {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.student-search-input {
+  padding: 7px 12px;
+  border-radius: 9px;
+  border: 1px solid var(--cn-border, var(--line));
+  background: transparent;
+  color: inherit;
+  font-size: 13px;
+  min-width: 210px;
+}
+@media (max-width: 768px) {
+  .student-search-wrap {
+    width: 100%;
+    justify-content: space-between;
+  }
+  .student-search-input {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+}

@@ -569,3 +569,20 @@ body{background:var(--cn-bg);color:var(--cn-ink);}
   background: rgba(128, 128, 128, 0.16);
   vertical-align: middle;
 }
+
+/* Student View UI Polish: Breadcrumb alignment, subtle readonly badge, balanced mobile buttons */
+.crumb-trail {
+  border-radius: 10px;
+}
+.student-readonly {
+  border-style: dashed;
+  opacity: 0.85;
+  cursor: default;
+  pointer-events: none;
+}
+@media (max-width: 768px) {
+  .student-file-actions .download-button:only-child {
+    flex: 0 1 auto;
+    min-width: 140px;
+  }
+}

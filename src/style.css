@@ -411,3 +411,25 @@ body{background:var(--cn-bg);color:var(--cn-ink);}
   opacity: 0.7;
   font-size: 11px;
 }
+
+@media (max-width: 768px) {
+  .student-recent {
+    padding: 10px 12px;
+  }
+  .student-recent-list {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    padding-bottom: 4px;
+  }
+  .student-recent-chip {
+    flex: 0 0 auto;
+    white-space: nowrap;
+  }
+  .crumb-trail {
+    overflow-x: auto;
+    white-space: nowrap;
+    -webkit-overflow-scrolling: touch;
+    padding-bottom: 4px;
+  }
+}

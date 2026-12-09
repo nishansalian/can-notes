@@ -472,7 +472,39 @@ function renderStudentContent(data, subjectId = null, folderId = null, chain = [
   document.querySelector('[data-student-root]')?.addEventListener('click', () => renderStudentContent(data, subjectId))
   document.querySelectorAll('[data-student-crumb]').forEach(button => button.onclick = () => { const index = chain.findIndex(f => f.id === button.dataset.studentCrumb); renderStudentContent(data, subjectId, chain[index]?.id, chain.slice(0, index + 1)) })
   document.querySelectorAll('[data-student-preview]').forEach(button => button.onclick = () => previewStudentMaterial(data.materials.find(file => file.id === button.dataset.studentPreview)))
-  document.querySelectorAll('[data-student-download]').forEach(button => button.onclick = async () => { const result = await supabase.functions.invoke('student-access', { body: { token: state.studentToken, action: 'download', material_id: button.dataset.studentDownload } }); if (result.error || !result.data?.url) return toast('This material could not be opened.', true); window.open(result.data.url, '_blank', 'noopener') })
+  document.querySelectorAll('[data-student-download]').forEach(button => button.onclick = async () => {
+    const file = data.materials.find(f => f.id === button.dataset.studentDownload)
+    const cachedUrl = await getOfflineFileUrl(file?.id)
+    if (cachedUrl) { window.open(cachedUrl, '_blank', 'noopener'); return }
+    const result = await supabase.functions.invoke('student-access', { body: { token: state.studentToken, action: 'download', material_id: button.dataset.studentDownload } })
+    if (result.error || !result.data?.url) return toast('This material could not be opened.', true)
+    cacheStudentFile(file?.id, result.data.url)
+    window.open(result.data.url, '_blank', 'noopener')
+  })
+}
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {}))
+}
+async function cacheStudentFile(materialId, signedUrl) {
+  if (!materialId || !signedUrl || !('caches' in window)) return
+  try {
+    const res = await fetch(signedUrl)
+    if (!res.ok) return
+    const cache = await caches.open('can-notes-files-v1')
+    await cache.put(`/offline-file/${materialId}`, res)
+  } catch {}
+}
+async function getOfflineFileUrl(materialId) {
+  if (!materialId || !('caches' in window)) return null
+  try {
+    const cache = await caches.open('can-notes-files-v1')
+    const match = await cache.match(`/offline-file/${materialId}`)
+    if (!match) return null
+    const blob = await match.blob()
+    return URL.createObjectURL(blob)
+  } catch {
+    return null
+  }
 }
 async function previewStudentMaterial(material) {
   if (!material || !studentCanPreview(material)) return toast('This file type needs to be downloaded to open.', true)

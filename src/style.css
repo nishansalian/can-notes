@@ -501,3 +501,25 @@ body{background:var(--cn-bg);color:var(--cn-ink);}
     align-items: center;
   }
 }
+
+/* Fix Mobile Student View: remove horizontal scrollbars, keep brand visible, clean pill wrapping */
+@media (max-width: 768px) {
+  .student-recent-list,
+  .student-subjects {
+    flex-wrap: wrap;
+    overflow-x: visible;
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+  }
+  .student-recent-list::-webkit-scrollbar,
+  .student-subjects::-webkit-scrollbar {
+    display: none;
+  }
+  .student-recent-chip {
+    white-space: normal;
+    text-align: left;
+  }
+  .student-top .brand-lockup span:last-child {
+    display: inline;
+  }
+}

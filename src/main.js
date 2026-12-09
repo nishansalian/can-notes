@@ -377,7 +377,10 @@ function openTeacherCodeRotation() {
 async function getStudentLink() {
   try {
     const result = await adminRequest({ action: 'get_student_link', classroom_id: state.classroom.id })
-    showActionResult('Classroom student link', result.replacedPrevious ? 'This classroom had an older, one-time link. Share this permanent classroom link going forward.' : 'This same link remains active until you rotate or revoke it. Forwarded links grant access.', result.link, 'Student link')
+    const msg = result.replacedPrevious ? 'This classroom had an older, one-time link. Share this permanent classroom link going forward.' : 'This same link remains active until you rotate or revoke it. Forwarded links grant access.'
+    const qrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=${encodeURIComponent(result.link)}`
+    const dialog = showDialog('Classroom student link', msg, `<div class="share-result"><span class="eyebrow">STUDENT LINK</span><code>${esc(result.link)}</code><div style="margin:14px auto 4px;text-align:center;"><img src="${esc(qrUrl)}" alt="Classroom QR Code" style="width:180px;height:180px;border-radius:12px;background:#fff;padding:8px;border:1px solid var(--cn-border,var(--line));"></div></div><div class="dialog-actions"><button class="button button-primary" id="copy-student-link-btn">Copy link</button><button class="button button-secondary" data-close>Done</button></div>`)
+    dialog.querySelector('#copy-student-link-btn')?.addEventListener('click', () => { navigator.clipboard?.writeText(result.link); toast('Student link copied!') })
   } catch (error) { toast(error.message, true) }
 }
 function openStudentLinkConfirmation(action) {

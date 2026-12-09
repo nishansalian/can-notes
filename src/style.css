@@ -381,3 +381,33 @@ body{background:var(--cn-bg);color:var(--cn-ink);}
     min-width: 0;
   }
 }
+
+/* Recently Added Materials Strip */
+.student-recent {
+  margin-bottom: 14px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  border: 1px solid var(--cn-border, var(--line));
+}
+.student-recent-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+.student-recent-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--cn-border, var(--line));
+  background: transparent;
+  color: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+.student-recent-chip small {
+  opacity: 0.7;
+  font-size: 11px;
+}

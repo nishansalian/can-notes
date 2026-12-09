@@ -458,3 +458,46 @@ body{background:var(--cn-bg);color:var(--cn-ink);}
     grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
   }
 }
+
+/* Polish Student View (Desktop & Mobile) without changing theme colors */
+.student-recent {
+  background: var(--cn-surface, var(--paper));
+  box-shadow: var(--cn-shadow, 0 4px 14px #23475508);
+}
+.student-recent-chip {
+  background: var(--cn-bg, transparent);
+  transition: transform 0.15s ease, border-color 0.15s ease;
+}
+.student-recent-chip:hover {
+  transform: translateY(-1px);
+  border-color: var(--cn-accent, #2c6e7f);
+}
+.student-search-input {
+  border-radius: 10px;
+  padding: 8px 12px;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+.student-search-input:focus {
+  outline: none;
+  border-color: var(--cn-accent, #2c6e7f);
+  box-shadow: 0 0 0 3px rgba(44, 110, 127, 0.12);
+}
+@media (max-width: 768px) {
+  .student-card {
+    overflow: hidden;
+  }
+  .student-file-head {
+    gap: 10px;
+  }
+  .student-search-wrap {
+    gap: 8px;
+  }
+  .student-search-wrap span {
+    white-space: nowrap;
+    font-size: 12px;
+    opacity: 0.75;
+  }
+  .file-row {
+    align-items: center;
+  }
+}

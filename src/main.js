@@ -5,6 +5,12 @@ const env = import.meta.env
 const configured = Boolean(env.VITE_SUPABASE_URL && env.VITE_SUPABASE_ANON_KEY)
 const supabase = configured ? createClient(env.VITE_SUPABASE_URL, env.VITE_SUPABASE_ANON_KEY) : null
 const app = document.querySelector('#app')
+if (location.pathname.startsWith('/class') && location.hash) {
+  localStorage.setItem('can_notes_last_student_hash', location.hash)
+} else if (window.matchMedia('(display-mode: standalone)').matches && location.pathname === '/' && !location.hash) {
+  const savedHash = localStorage.getItem('can_notes_last_student_hash')
+  if (savedHash) location.replace('/class' + savedHash)
+}
 const years = ['1st Year', '2nd Year', '3rd Year', '4th Year']
 const icons = {
   grid: '<svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></svg>',

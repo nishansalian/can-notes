@@ -433,3 +433,28 @@ body{background:var(--cn-bg);color:var(--cn-ink);}
     padding-bottom: 4px;
   }
 }
+
+/* Fix Teacher View stat-row overflow & hero button wrapping on medium viewports */
+.redesigned-stats {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  max-width: 100%;
+}
+.redesigned-stats .stat-card {
+  min-width: 0;
+  overflow: hidden;
+}
+.redesigned-stats .stat-card small,
+.redesigned-stats .stat-card span {
+  white-space: normal;
+  word-break: break-word;
+}
+.hero-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+@media (max-width: 1024px) {
+  .redesigned-stats {
+    grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  }
+}

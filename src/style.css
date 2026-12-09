@@ -523,3 +523,49 @@ body{background:var(--cn-bg);color:var(--cn-ink);}
     display: inline;
   }
 }
+
+/* Starred Notes & File Type Badges */
+.student-recent-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.student-saved-toggle {
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--cn-border, var(--line));
+  background: transparent;
+  color: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.student-saved-toggle.active {
+  border-color: var(--cn-accent, #2c6e7f);
+}
+.student-star-btn {
+  padding: 6px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--cn-border, var(--line));
+  background: transparent;
+  color: inherit;
+  font-size: 15px;
+  line-height: 1;
+  cursor: pointer;
+}
+.student-star-btn.starred {
+  color: #e5a93c;
+  border-color: #e5a93c;
+}
+.file-type-badge {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 1px 6px;
+  border-radius: 5px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  background: rgba(128, 128, 128, 0.16);
+  vertical-align: middle;
+}

@@ -455,21 +455,50 @@ async function renderStudent() {
   if (error || !data?.classroom) { studentScreen('<div class="not-found"><span>↗</span><h1>This classroom link was revoked or replaced.</h1><p>Ask your college or teacher for the current classroom link.</p></div>'); return }
   renderStudentContent(data)
 }
-function renderStudentContent(data, subjectId = null, folderId = null, chain = [], query = '') {
+function getStarredIds() {
+  try { return new Set(JSON.parse(localStorage.getItem('can_notes_starred') || '[]')) } catch { return new Set() }
+}
+function toggleStarredId(id) {
+  const set = getStarredIds()
+  if (set.has(id)) set.delete(id); else set.add(id)
+  localStorage.setItem('can_notes_starred', JSON.stringify([...set]))
+}
+function fileTypeBadge(mime, name = '') {
+  const m = (mime || '').toLowerCase()
+  const ext = (name.split('.').pop() || '').toUpperCase()
+  if (m.includes('pdf') || ext === 'PDF') return 'PDF'
+  if (m.startsWith('image/')) return ext || 'IMG'
+  if (m.includes('word') || ext === 'DOC' || ext === 'DOCX') return 'DOCX'
+  if (m.includes('presentation') || m.includes('powerpoint') || ext === 'PPT' || ext === 'PPTX') return 'PPTX'
+  if (m.includes('spreadsheet') || m.includes('excel') || ext === 'XLS' || ext === 'XLSX') return 'XLSX'
+  return ext && ext.length <= 5 ? ext : 'FILE'
+}
+function formatShortDate(iso) {
+  if (!iso) return ''
+  const d = new Date(iso)
+  return Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
+}
+function renderStudentContent(data, subjectId = null, folderId = null, chain = [], query = '', showSavedOnly = false) {
   const subject = data.subjects.find(s => s.id === subjectId) || data.subjects[0]; if (!subject) return studentScreen('<div class="not-found"><h1>No subjects yet.</h1><p>Materials will appear here when they’re added.</p></div>', true)
   subjectId ||= subject.id
   const q = query.trim().toLowerCase()
+  const starred = getStarredIds()
   const subjectMap = new Map(data.subjects.map(s => [s.id, s.name]))
-  const folders = q ? [] : data.folders.filter(folder => folder.subject_id === subjectId && (folder.parent_id || null) === (folderId || null))
-  const files = q
-    ? data.materials.filter(file => `${file.title} ${file.file_name} ${subjectMap.get(file.subject_id) || ''}`.toLowerCase().includes(q))
-    : data.materials.filter(file => file.subject_id === subjectId && (file.folder_id || null) === (folderId || null))
+  const folders = (q || showSavedOnly) ? [] : data.folders.filter(folder => folder.subject_id === subjectId && (folder.parent_id || null) === (folderId || null))
+  const files = showSavedOnly
+    ? data.materials.filter(file => starred.has(file.id))
+    : q
+      ? data.materials.filter(file => `${file.title} ${file.file_name} ${subjectMap.get(file.subject_id) || ''}`.toLowerCase().includes(q))
+      : data.materials.filter(file => file.subject_id === subjectId && (file.folder_id || null) === (folderId || null))
   const room = data.classroom
   const recentFiles = [...data.materials].sort((a, b) => new Date(b.created_at || 0) - new Date(a.created_at || 0)).slice(0, 3)
-  const recentHtml = !q && !folderId && recentFiles.length
-    ? `<div class="student-recent"><span class="eyebrow">RECENTLY ADDED</span><div class="student-recent-list">${recentFiles.map(file => `<button class="student-recent-chip" data-student-recent="${esc(file.id)}"><span>${esc(file.title)}</span><small>${esc(subjectMap.get(file.subject_id) || '')}</small></button>`).join('')}</div></div>`
+  const recentHtml = !q && !folderId && !showSavedOnly && recentFiles.length
+    ? `<div class="student-recent"><div class="student-recent-top"><span class="eyebrow">RECENTLY ADDED</span><button class="student-saved-toggle" data-student-saved-toggle>★ Saved (${starred.size})</button></div><div class="student-recent-list">${recentFiles.map(file => `<button class="student-recent-chip" data-student-recent="${esc(file.id)}"><span>${esc(file.title)}</span><small>${esc(subjectMap.get(file.subject_id) || '')}</small></button>`).join('')}</div></div>`
     : ''
-  studentScreen(`<div class="student-heading"><div><span class="eyebrow">${esc(room.academic_year)} &nbsp;·&nbsp; ${esc(room.branch)}${room.section ? ` ${esc(room.section)}` : ''}</span><h1>${esc(room.name)}</h1><p>${esc(room.description || 'Class materials, all in one place.')}</p></div><div class="student-readonly">${icons.lock} View and preview materials</div></div>${recentHtml}<div class="student-card"><aside class="student-subjects"><span class="eyebrow">SUBJECTS</span>${data.subjects.map(item => `<button class="student-subject ${item.id === subjectId && !q ? 'active' : ''}" data-student-subject="${esc(item.id)}">${esc(item.name)}<span>›</span></button>`).join('')}</aside><div class="student-files"><div class="student-file-head"><div><span class="eyebrow">${q ? 'SEARCH RESULTS' : 'CLASS MATERIALS'}</span><h2>${q ? `Matching "${esc(query)}"` : esc(subject.name)}</h2></div><div class="student-search-wrap"><input id="student-search-input" class="student-search-input" type="search" placeholder="Search all notes &amp; files…" value="${esc(query)}"><span>${folders.length + files.length} items</span></div></div>${q ? '' : `<div class="crumb-trail"><button data-student-root>All ${esc(subject.name)}</button>${chain.map(folder => `<span>›</span><button data-student-crumb="${esc(folder.id)}">${esc(folder.name)}</button>`).join('')}</div>`}<div class="file-list">${folders.map(folder => `<button class="file-row folder-row" data-student-folder="${esc(folder.id)}"><span class="file-icon folder-file">${icons.folder}</span><span class="file-name"><b>${esc(folder.name)}</b><small>Folder</small></span><span class="file-row-arrow">${icons.arrow}</span></button>`).join('')}${files.map(file => `<div class="file-row"><span class="file-icon ${fileIcon(file.mime_type)}">${fileIconSvg(file.mime_type)}</span><span class="file-name"><b>${esc(file.title)}</b><small>${q ? `${esc(subjectMap.get(file.subject_id) || '')} · ` : ''}${esc(file.file_name)} · ${formatSize(file.file_size)}</small></span><span class="student-file-actions">${studentCanPreview(file) ? `<button class="student-preview-button" data-student-preview="${esc(file.id)}">Preview</button>` : ''}<button class="download-button" data-student-download="${esc(file.id)}">Download ${icons.arrow}</button></span></div>`).join('')}${!folders.length && !files.length ? `<div class="folder-empty"><span>—</span><b>${q ? 'No matching files found.' : 'No materials in this folder yet.'}</b></div>` : ''}</div></div></div>`, true)
+  const itemCount = folders.length + files.length
+  studentScreen(`<div class="student-heading"><div><span class="eyebrow">${esc(room.academic_year)} &nbsp;·&nbsp; ${esc(room.branch)}${room.section ? ` ${esc(room.section)}` : ''}</span><h1>${esc(room.name)}</h1><p>${esc(room.description || 'Class materials, all in one place.')}</p></div><div class="student-readonly">${icons.lock} View and preview materials</div></div>${recentHtml}<div class="student-card"><aside class="student-subjects"><span class="eyebrow">SUBJECTS</span>${data.subjects.map(item => `<button class="student-subject ${item.id === subjectId && !q && !showSavedOnly ? 'active' : ''}" data-student-subject="${esc(item.id)}">${esc(item.name)}<span>›</span></button>`).join('')}</aside><div class="student-files"><div class="student-file-head"><div><span class="eyebrow">${showSavedOnly ? 'SAVED NOTES' : q ? 'SEARCH RESULTS' : 'CLASS MATERIALS'}</span><h2>${showSavedOnly ? 'Starred Materials' : q ? `Matching "${esc(query)}"` : esc(subject.name)}</h2></div><div class="student-search-wrap">${showSavedOnly ? '<button class="student-saved-toggle active" data-student-saved-toggle>← Back</button>' : ''}<input id="student-search-input" class="student-search-input" type="search" placeholder="Search all notes &amp; files…" value="${esc(query)}"><span>${itemCount} ${itemCount === 1 ? 'item' : 'items'}</span></div></div>${(q || showSavedOnly) ? '' : `<div class="crumb-trail"><button data-student-root>All ${esc(subject.name)}</button>${chain.map(folder => `<span>›</span><button data-student-crumb="${esc(folder.id)}">${esc(folder.name)}</button>`).join('')}</div>`}<div class="file-list">${folders.map(folder => `<button class="file-row folder-row" data-student-folder="${esc(folder.id)}"><span class="file-icon folder-file">${icons.folder}</span><span class="file-name"><b>${esc(folder.name)}</b><small>Folder</small></span><span class="file-row-arrow">${icons.arrow}</span></button>`).join('')}${files.map(file => { const d = formatShortDate(file.created_at); return `<div class="file-row"><span class="file-icon ${fileIcon(file.mime_type)}">${fileIconSvg(file.mime_type)}</span><span class="file-name"><b>${esc(file.title)} <span class="file-type-badge">${esc(fileTypeBadge(file.mime_type, file.file_name))}</span></b><small>${(q || showSavedOnly) ? `${esc(subjectMap.get(file.subject_id) || '')} · ` : ''}${esc(file.file_name)} · ${formatSize(file.file_size)}${d ? ` · ${d}` : ''}</small></span><span class="student-file-actions"><button class="student-star-btn ${starred.has(file.id) ? 'starred' : ''}" data-student-star="${esc(file.id)}" title="Save note">${starred.has(file.id) ? '★' : '☆'}</button>${studentCanPreview(file) ? `<button class="student-preview-button" data-student-preview="${esc(file.id)}">Preview</button>` : ''}<button class="download-button" data-student-download="${esc(file.id)}">Download ${icons.arrow}</button></span></div>` }).join('')}${!folders.length && !files.length ? `<div class="folder-empty"><span>—</span><b>${showSavedOnly ? 'No starred notes yet. Tap ☆ on any file to save it.' : q ? 'No matching files found.' : 'No materials in this folder yet.'}</b></div>` : ''}</div></div></div>`, true)
+  document.querySelectorAll('[data-student-saved-toggle]').forEach(btn => btn.onclick = () => renderStudentContent(data, subjectId, folderId, chain, '', !showSavedOnly))
+  document.querySelectorAll('[data-student-star]').forEach(btn => btn.onclick = () => { toggleStarredId(btn.dataset.studentStar); renderStudentContent(data, subjectId, folderId, chain, query, showSavedOnly) })
   document.querySelectorAll('[data-student-recent]').forEach(button => button.onclick = () => { const file = data.materials.find(f => f.id === button.dataset.studentRecent); if (file && studentCanPreview(file)) return previewStudentMaterial(file); document.querySelector(`[data-student-download="${button.dataset.studentRecent}"]`)?.click() })
   const searchInput = document.querySelector('#student-search-input')
   searchInput?.addEventListener('input', event => { const cursor = event.target.selectionStart; renderStudentContent(data, subjectId, folderId, chain, event.target.value); const nextInput = document.querySelector('#student-search-input'); nextInput?.focus(); nextInput?.setSelectionRange(cursor, cursor) })

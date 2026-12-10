@@ -377,7 +377,18 @@ function openTeacherCodeRotation() {
   })
 }
 async function openPostNoticeDialog() {
-  const dialog = showDialog('Post announcement / assignment', 'Students will see this at the top of their classroom and get deadline alerts.', `<form class="dialog-form" id="notice-form"><label>Type<select name="type"><option value="announcement">Announcement</option><option value="assignment">Assignment (with deadline)</option></select></label><label>Title<input name="title" required placeholder="e.g. Unit 3 Assignment or IA-2 Syllabus"></label><label>Message (optional)<input name="message" placeholder="Short details for students"></label><label>Due date (for assignments)<input name="due_date" type="date"></label><div class="dialog-actions"><button type="button" class="button button-secondary" data-close>Cancel</button><button type="submit" class="button button-primary">Post</button></div></form>`)
+  const existing = await loadClassroomNotices(state.classroom.id)
+  const listHtml = existing.length
+    ? `<div style="margin-top:14px;border-top:1px solid var(--cn-border,var(--line));padding-top:12px;"><span class="eyebrow">POSTED NOTICES &amp; ASSIGNMENTS</span><div style="display:grid;gap:8px;margin-top:8px;max-height:180px;overflow-y:auto;">${existing.map(n => `<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 10px;border:1px solid var(--cn-border,var(--line));border-radius:10px;"><div style="min-width:0;"><b style="display:block;font-size:13px;">${n.type === 'assignment' ? '📌 ' : '📢 '}${esc(n.title)}</b>${n.due_date ? `<small style="opacity:0.75;">Due ${formatShortDate(n.due_date)}</small>` : ''}</div><button type="button" class="button button-secondary" data-delete-notice="${esc(n.id)}" style="padding:5px 10px;font-size:12px;">Delete</button></div>`).join('')}</div></div>`
+    : ''
+  const dialog = showDialog('Post announcement / assignment', 'Students will see this at the top of their classroom and get deadline alerts.', `<form class="dialog-form" id="notice-form"><label>Type<select name="type"><option value="announcement">Announcement</option><option value="assignment">Assignment (with deadline)</option></select></label><label>Title<input name="title" required placeholder="e.g. Unit 3 Assignment or IA-2 Syllabus"></label><label>Message (optional)<input name="message" placeholder="Short details for students"></label><label>Due date (for assignments)<input name="due_date" type="date"></label><div class="dialog-actions"><button type="button" class="button button-secondary" data-close>Cancel</button><button type="submit" class="button button-primary">Post</button></div></form>${listHtml}`)
+  dialog.querySelectorAll('[data-delete-notice]').forEach(btn => btn.addEventListener('click', async () => {
+    const { error } = await supabase.from('classroom_notices').delete().eq('id', btn.dataset.deleteNotice)
+    if (error) return toast(error.message || 'Could not delete notice.', true)
+    dialog.remove()
+    toast('Deleted!')
+    openPostNoticeDialog()
+  }))
   dialog.querySelector('#notice-form')?.addEventListener('submit', async e => {
     e.preventDefault()
     const fd = new FormData(e.target)

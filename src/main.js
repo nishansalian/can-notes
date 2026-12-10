@@ -341,6 +341,7 @@ function manageClassroomAccess() {
     ['code', 'Get teacher join code', 'Reusable by teachers; full access until rotated'],
     ['rotate-teacher-code', 'Rotate teacher join code', 'Replace the old code if it was shared too widely'],
     ['student-link', 'Get classroom student link', 'Copy the same link for this classroom'],
+    ['post-notice', 'Post announcement / assignment', 'Share a notice or assignment deadline with students'],
     ['rotate-student-link', 'Rotate student link', 'Invalidate the old link and create a new one'],
     ['revoke-student-link', 'Revoke student link', 'Stop access through the current student link'],
     ['edit', 'Edit classroom details', 'Change the name, year, branch or section'],
@@ -356,6 +357,7 @@ function manageClassroomAccess() {
     if (choice === 'code') { try { const result = await teacherJoinCode(); return showActionResult('Teacher join code', result.reused ? 'This is the same reusable code for this classroom. It stays active until you rotate it.' : 'Share this reusable code with teachers joining this classroom. It stays active until you rotate it.', result.code, 'Join code') } catch (error) { return toast(error.message, true) } }
     if (choice === 'rotate-teacher-code') return openTeacherCodeRotation()
     if (choice === 'student-link') return getStudentLink()
+    if (choice === 'post-notice') return openPostNoticeDialog()
     if (choice === 'rotate-student-link') return openStudentLinkConfirmation('rotate')
     if (choice === 'revoke-student-link') return openStudentLinkConfirmation('revoke')
     if (choice === 'delete') return openDeleteClassroomConfirmation()
@@ -372,6 +374,22 @@ function openTeacherCodeRotation() {
     } catch (error) {
       dialog.remove(); toast(error.message, true)
     }
+  })
+}
+async function openPostNoticeDialog() {
+  const dialog = showDialog('Post announcement / assignment', 'Students will see this at the top of their classroom and get deadline alerts.', `<form class="dialog-form" id="notice-form"><label>Type<select name="type"><option value="announcement">Announcement</option><option value="assignment">Assignment (with deadline)</option></select></label><label>Title<input name="title" required placeholder="e.g. Unit 3 Assignment or IA-2 Syllabus"></label><label>Message (optional)<input name="message" placeholder="Short details for students"></label><label>Due date (for assignments)<input name="due_date" type="date"></label><div class="dialog-actions"><button type="button" class="button button-secondary" data-close>Cancel</button><button type="submit" class="button button-primary">Post</button></div></form>`)
+  dialog.querySelector('#notice-form')?.addEventListener('submit', async e => {
+    e.preventDefault()
+    const fd = new FormData(e.target)
+    const type = fd.get('type')
+    const title = String(fd.get('title') || '').trim()
+    const message = String(fd.get('message') || '').trim()
+    const dueRaw = String(fd.get('due_date') || '').trim()
+    const due_date = type === 'assignment' && dueRaw ? new Date(`${dueRaw}T23:59:00`).toISOString() : null
+    const { error } = await supabase.from('classroom_notices').insert({ classroom_id: state.classroom.id, type, title, message: message || null, due_date, created_by: state.user?.id || null })
+    if (error) return toast(error.message || 'Could not post notice. Run the classroom_notices SQL first.', true)
+    dialog.remove()
+    toast(type === 'assignment' ? 'Assignment posted!' : 'Announcement posted!')
   })
 }
 async function getStudentLink() {

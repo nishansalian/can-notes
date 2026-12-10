@@ -342,6 +342,7 @@ function manageClassroomAccess() {
     ['rotate-teacher-code', 'Rotate teacher join code', 'Replace the old code if it was shared too widely'],
     ['student-link', 'Get classroom student link', 'Copy the same link for this classroom'],
     ['post-notice', 'Post announcement / assignment', 'Share a notice or assignment deadline with students'],
+    ['students', 'Students & activity', 'See joined students, file opens, and alert delivery'],
     ['rotate-student-link', 'Rotate student link', 'Invalidate the old link and create a new one'],
     ['revoke-student-link', 'Revoke student link', 'Stop access through the current student link'],
     ['edit', 'Edit classroom details', 'Change the name, year, branch or section'],
@@ -358,6 +359,7 @@ function manageClassroomAccess() {
     if (choice === 'rotate-teacher-code') return openTeacherCodeRotation()
     if (choice === 'student-link') return getStudentLink()
     if (choice === 'post-notice') return openPostNoticeDialog()
+    if (choice === 'students') return openStudentsActivityDialog()
     if (choice === 'rotate-student-link') return openStudentLinkConfirmation('rotate')
     if (choice === 'revoke-student-link') return openStudentLinkConfirmation('revoke')
     if (choice === 'delete') return openDeleteClassroomConfirmation()
@@ -375,6 +377,23 @@ function openTeacherCodeRotation() {
       dialog.remove(); toast(error.message, true)
     }
   })
+}
+async function openStudentsActivityDialog() {
+  const [{ data: members }, { data: activity }] = await Promise.all([
+    supabase.from('classroom_members').select('student_name,notifications_enabled,joined_at').eq('classroom_id', state.classroom.id).order('joined_at', { ascending: false }),
+    supabase.from('classroom_activity').select('material_id,student_name').eq('classroom_id', state.classroom.id)
+  ])
+  const mList = members || []
+  const aList = activity || []
+  const alertsCount = mList.filter(m => m.notifications_enabled).length
+  const opensByMat = new Map()
+  for (const a of aList) {
+    if (!opensByMat.has(a.material_id)) opensByMat.set(a.material_id, new Set())
+    opensByMat.get(a.material_id).add(a.student_name)
+  }
+  const matRows = (state.materials || []).map(m => `<div style="display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--cn-border,var(--line));font-size:13px;"><span>${esc(m.title)}</span><b>${opensByMat.get(m.id)?.size || 0} opened</b></div>`).join('') || '<p class="muted">No materials yet.</p>'
+  const memberRows = mList.map(m => `<div style="display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--cn-border,var(--line));font-size:13px;"><span>${esc(m.student_name)}</span><small>${m.notifications_enabled ? '🔔 Alerts On' : 'Alerts Off'}</small></div>`).join('') || '<p class="muted">No students joined yet.</p>'
+  showDialog('Students & activity', `${mList.length} joined · ${alertsCount} with alerts enabled`, `<div style="display:grid;gap:14px;max-height:55vh;overflow-y:auto;"><div><span class="eyebrow">JOINED STUDENTS (${mList.length})</span>${memberRows}</div><div><span class="eyebrow">MATERIAL OPENS</span>${matRows}</div></div><div class="dialog-actions"><button class="button button-primary" data-close>Done</button></div>`)
 }
 async function openPostNoticeDialog() {
   const existing = await loadClassroomNotices(state.classroom.id)
@@ -563,6 +582,21 @@ function notifyUpcomingDeadlines(notices, materials = []) {
   localStorage.setItem(seenKey, JSON.stringify(seen))
 }
 function renderStudentContent(data, subjectId = null, folderId = null, chain = [], query = '', showSavedOnly = false) {
+  const room = data.classroom
+  const nameKey = `can_notes_student_name_${room.id}`
+  const studentName = localStorage.getItem(nameKey)
+  if (!studentName) {
+    studentScreen(`<div class="student-heading"><div><span class="eyebrow">${esc(room.academic_year)} &nbsp;·&nbsp; ${esc(room.branch)}${room.section ? ` ${esc(room.section)}` : ''}</span><h1>${esc(room.name)}</h1><p>Enter your name once to access this classroom.</p></div></div><div class="student-card" style="display:block;padding:28px;max-width:460px;margin:0 auto;"><form id="student-join-form" class="dialog-form"><label>Your Full Name<input name="student_name" required placeholder="e.g. Rahul Sharma"></label><button type="submit" class="button button-primary full">Enter Classroom</button></form></div>`, true)
+    document.querySelector('#student-join-form')?.addEventListener('submit', async e => {
+      e.preventDefault()
+      const name = String(new FormData(e.target).get('student_name') || '').trim()
+      if (!name) return
+      localStorage.setItem(nameKey, name)
+      try { await supabase.from('classroom_members').upsert({ classroom_id: room.id, student_name: name }, { onConflict: 'classroom_id,student_name' }) } catch {}
+      renderStudentContent(data)
+    })
+    return
+  }
   const subject = data.subjects.find(s => s.id === subjectId) || data.subjects[0]; if (!subject) return studentScreen('<div class="not-found"><h1>No subjects yet.</h1><p>Materials will appear here when they’re added.</p></div>', true)
   subjectId ||= subject.id
   const q = query.trim().toLowerCase()
@@ -590,9 +624,14 @@ function renderStudentContent(data, subjectId = null, folderId = null, chain = [
   document.querySelectorAll('[data-student-folder]').forEach(button => button.onclick = () => { const folder = data.folders.find(item => item.id === button.dataset.studentFolder); renderStudentContent(data, subjectId, folder.id, [...chain, folder]) })
   document.querySelector('[data-student-root]')?.addEventListener('click', () => renderStudentContent(data, subjectId))
   document.querySelectorAll('[data-student-crumb]').forEach(button => button.onclick = () => { const index = chain.findIndex(f => f.id === button.dataset.studentCrumb); renderStudentContent(data, subjectId, chain[index]?.id, chain.slice(0, index + 1)) })
-  document.querySelectorAll('[data-student-preview]').forEach(button => button.onclick = () => previewStudentMaterial(data.materials.find(file => file.id === button.dataset.studentPreview)))
+  document.querySelectorAll('[data-student-preview]').forEach(button => button.onclick = () => {
+    const file = data.materials.find(f => f.id === button.dataset.studentPreview)
+    if (file) supabase.from('classroom_activity').insert({ classroom_id: room.id, material_id: file.id, student_name: studentName }).then(() => {}, () => {})
+    previewStudentMaterial(file)
+  })
   document.querySelectorAll('[data-student-download]').forEach(button => button.onclick = async () => {
     const file = data.materials.find(f => f.id === button.dataset.studentDownload)
+    if (file) supabase.from('classroom_activity').insert({ classroom_id: room.id, material_id: file.id, student_name: studentName }).then(() => {}, () => {})
     const cachedUrl = await getOfflineFileUrl(file?.id)
     if (cachedUrl) { window.open(cachedUrl, '_blank', 'noopener'); return }
     const result = await supabase.functions.invoke('student-access', { body: { token: state.studentToken, action: 'download', material_id: button.dataset.studentDownload } })
@@ -609,7 +648,13 @@ function renderStudentContent(data, subjectId = null, folderId = null, chain = [
     box.innerHTML = `<div class="student-recent-top"><span class="eyebrow">ANNOUNCEMENTS &amp; DEADLINES</span><button class="student-saved-toggle" id="enable-notifs-btn">🔔 Alerts</button></div><div class="student-recent-list">${notices.slice(0, 4).map(n => `<div class="student-recent-chip"><span>${n.type === 'assignment' ? '📌 ' : '📢 '}${esc(n.title)}</span>${n.due_date ? `<small>Due ${formatShortDate(n.due_date)}</small>` : ''}</div>`).join('')}</div>`
     host.insertAdjacentElement('afterend', box)
     box.querySelector('#enable-notifs-btn')?.addEventListener('click', () => {
-      if ('Notification' in window) Notification.requestPermission().then(p => { toast(p === 'granted' ? 'Notifications enabled!' : 'Notifications blocked.'); if (p === 'granted') notifyUpcomingDeadlines(notices, data.materials) })
+      if ('Notification' in window) Notification.requestPermission().then(p => {
+        toast(p === 'granted' ? 'Notifications enabled!' : 'Notifications blocked.')
+        if (p === 'granted') {
+          notifyUpcomingDeadlines(notices, data.materials)
+          supabase.from('classroom_members').update({ notifications_enabled: true }).eq('classroom_id', room.id).eq('student_name', studentName).then(() => {}, () => {})
+        }
+      })
     })
   })
 }

@@ -484,6 +484,47 @@ function formatShortDate(iso) {
   const d = new Date(iso)
   return Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
 }
+async function loadClassroomNotices(classroomId) {
+  if (!supabase || !classroomId) return []
+  try {
+    const { data, error } = await supabase
+      .from('classroom_notices')
+      .select('id,type,title,message,due_date,created_at')
+      .eq('classroom_id', classroomId)
+      .order('created_at', { ascending: false })
+      .limit(10)
+    return error || !data ? [] : data
+  } catch {
+    return []
+  }
+}
+function notifyUpcomingDeadlines(notices, materials = []) {
+  if (!('Notification' in window) || Notification.permission !== 'granted') return
+  const seenKey = 'can_notes_notified_ids'
+  let seen = {}
+  try { seen = JSON.parse(localStorage.getItem(seenKey) || '{}') } catch {}
+  const now = Date.now()
+  for (const n of notices) {
+    if (n.type === 'assignment' && n.due_date) {
+      const diffDays = Math.ceil((new Date(n.due_date).getTime() - now) / 86400000)
+      if (diffDays === 7 && !seen[`w_${n.id}`]) {
+        new Notification(`Assignment Due in 1 Week: ${n.title}`, { body: n.message || 'Check Can Notes for details.' })
+        seen[`w_${n.id}`] = true
+      } else if (diffDays <= 1 && diffDays >= 0 && !seen[`d_${n.id}`]) {
+        new Notification(`Assignment Due Tomorrow: ${n.title}`, { body: n.message || 'Submit before the deadline!' })
+        seen[`d_${n.id}`] = true
+      }
+    } else if (n.type === 'announcement' && !seen[`a_${n.id}`]) {
+      new Notification(`Announcement: ${n.title}`, { body: n.message || 'New update in your classroom.' })
+      seen[`a_${n.id}`] = true
+    }
+  }
+  if (materials.length && !seen[`m_${materials[0].id}`]) {
+    new Notification(`New Material Uploaded: ${materials[0].title}`, { body: 'Open Can Notes to view or download.' })
+    seen[`m_${materials[0].id}`] = true
+  }
+  localStorage.setItem(seenKey, JSON.stringify(seen))
+}
 function renderStudentContent(data, subjectId = null, folderId = null, chain = [], query = '', showSavedOnly = false) {
   const subject = data.subjects.find(s => s.id === subjectId) || data.subjects[0]; if (!subject) return studentScreen('<div class="not-found"><h1>No subjects yet.</h1><p>Materials will appear here when they’re added.</p></div>', true)
   subjectId ||= subject.id
@@ -521,6 +562,18 @@ function renderStudentContent(data, subjectId = null, folderId = null, chain = [
     if (result.error || !result.data?.url) return toast('This material could not be opened.', true)
     cacheStudentFile(file?.id, result.data.url)
     window.open(result.data.url, '_blank', 'noopener')
+  })
+  loadClassroomNotices(room.id).then(notices => {
+    notifyUpcomingDeadlines(notices, data.materials)
+    const host = document.querySelector('.student-heading')
+    if (!host || !notices.length || document.querySelector('.student-notices')) return
+    const box = document.createElement('div')
+    box.className = 'student-recent student-notices'
+    box.innerHTML = `<div class="student-recent-top"><span class="eyebrow">ANNOUNCEMENTS &amp; DEADLINES</span><button class="student-saved-toggle" id="enable-notifs-btn">🔔 Alerts</button></div><div class="student-recent-list">${notices.slice(0, 4).map(n => `<div class="student-recent-chip"><span>${n.type === 'assignment' ? '📌 ' : '📢 '}${esc(n.title)}</span>${n.due_date ? `<small>Due ${formatShortDate(n.due_date)}</small>` : ''}</div>`).join('')}</div>`
+    host.insertAdjacentElement('afterend', box)
+    box.querySelector('#enable-notifs-btn')?.addEventListener('click', () => {
+      if ('Notification' in window) Notification.requestPermission().then(p => { toast(p === 'granted' ? 'Notifications enabled!' : 'Notifications blocked.'); if (p === 'granted') notifyUpcomingDeadlines(notices, data.materials) })
+    })
   })
 }
 if ('serviceWorker' in navigator) {

@@ -516,6 +516,14 @@ async function loadClassroomNotices(classroomId) {
     return []
   }
 }
+function showBrowserNotif(title, body) {
+  if (!('Notification' in window) || Notification.permission !== 'granted') return
+  if (navigator.serviceWorker?.ready) {
+    navigator.serviceWorker.ready.then(reg => reg.showNotification(title, { body })).catch(() => { try { new Notification(title, { body }) } catch {} })
+  } else {
+    try { new Notification(title, { body }) } catch {}
+  }
+}
 function notifyUpcomingDeadlines(notices, materials = []) {
   if (!('Notification' in window) || Notification.permission !== 'granted') return
   const seenKey = 'can_notes_notified_ids'
@@ -526,19 +534,19 @@ function notifyUpcomingDeadlines(notices, materials = []) {
     if (n.type === 'assignment' && n.due_date) {
       const diffDays = Math.ceil((new Date(n.due_date).getTime() - now) / 86400000)
       if (diffDays === 7 && !seen[`w_${n.id}`]) {
-        new Notification(`Assignment Due in 1 Week: ${n.title}`, { body: n.message || 'Check Can Notes for details.' })
+        showBrowserNotif(`Assignment Due in 1 Week: ${n.title}`, n.message || 'Check Can Notes for details.')
         seen[`w_${n.id}`] = true
       } else if (diffDays <= 1 && diffDays >= 0 && !seen[`d_${n.id}`]) {
-        new Notification(`Assignment Due Tomorrow: ${n.title}`, { body: n.message || 'Submit before the deadline!' })
+        showBrowserNotif(`Assignment Due Tomorrow: ${n.title}`, n.message || 'Submit before the deadline!')
         seen[`d_${n.id}`] = true
       }
     } else if (n.type === 'announcement' && !seen[`a_${n.id}`]) {
-      new Notification(`Announcement: ${n.title}`, { body: n.message || 'New update in your classroom.' })
+      showBrowserNotif(`Announcement: ${n.title}`, n.message || 'New update in your classroom.')
       seen[`a_${n.id}`] = true
     }
   }
   if (materials.length && !seen[`m_${materials[0].id}`]) {
-    new Notification(`New Material Uploaded: ${materials[0].title}`, { body: 'Open Can Notes to view or download.' })
+    showBrowserNotif(`New Material Uploaded: ${materials[0].title}`, 'Open Can Notes to view or download.')
     seen[`m_${materials[0].id}`] = true
   }
   localStorage.setItem(seenKey, JSON.stringify(seen))
